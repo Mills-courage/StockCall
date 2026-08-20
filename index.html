@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>StockCall — Voice Inventory</title>
+<meta name="theme-color" content="#14171C">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Screen 1: connect to Firebase (first run only) -->
+<div id="connectScreen" class="login-screen">
+  <div class="login-card">
+    <div class="login-brand"><span class="brand-mark">●</span><span class="brand-name">STOCKCALL</span></div>
+    <p class="login-hint">Connect this device to your shop's cloud project to get started. See README.md for the 5-minute setup.</p>
+    <form id="connectForm">
+      <label>Firebase config (JSON)<textarea id="fbConfigFirstRun" rows="7" placeholder='{"apiKey": "...", "projectId": "...", ...}'></textarea></label>
+      <div id="connectError" class="login-error" hidden></div>
+      <button type="submit" class="btn-primary login-submit">Connect</button>
+    </form>
+  </div>
+</div>
+
+<!-- Screen 2: sign in / sign up -->
+<div id="loginScreen" class="login-screen" hidden>
+  <div class="login-card">
+    <div class="login-brand">
+      <span class="brand-mark">●</span>
+      <span class="brand-name">STOCKCALL</span>
+    </div>
+    <p class="login-hint" id="loginHint">Sign in to your shop's inventory.</p>
+    <form id="loginForm">
+      <label>Email<input id="loginEmail" type="email" required autocomplete="username"></label>
+      <label>Password<input id="loginPassword" type="password" required autocomplete="current-password" minlength="6"></label>
+      <div id="loginError" class="login-error" hidden></div>
+      <button type="submit" class="btn-primary login-submit" id="loginSubmitBtn">Sign in</button>
+    </form>
+    <button id="toggleAuthModeBtn" class="link-btn">First time? Create an account</button>
+  </div>
+</div>
+
+<!-- Screen 3: main app -->
+<div class="app" id="mainApp" hidden>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">●</span>
+      <span class="brand-name">STOCKCALL</span>
+    </div>
+    <div class="topbar-right">
+      <span id="syncDot" class="sync-dot offline" title="Sync status"></span>
+      <span id="userEmail" class="user-email"></span>
+      <button id="settingsBtn" class="icon-btn" aria-label="Account">⚙</button>
+    </div>
+  </header>
+
+  <!-- SIGNATURE ELEMENT: the voice orb -->
+  <section class="orb-zone">
+    <button id="micBtn" class="orb" aria-label="Hold to speak a command">
+      <span class="orb-ring r1"></span>
+      <span class="orb-ring r2"></span>
+      <span class="orb-core">
+        <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="9" y="2" width="6" height="12" rx="3"></rect>
+          <path d="M5 10a7 7 0 0 0 14 0"></path>
+          <line x1="12" y1="17" x2="12" y2="22"></line>
+          <line x1="8" y1="22" x2="16" y2="22"></line>
+        </svg>
+      </span>
+    </button>
+    <div class="orb-label" id="orbLabel">TAP TO SPEAK</div>
+    <div class="ticker" id="ticker">
+      <span class="ticker-caret">›</span>
+      <span id="tickerText">say a command, e.g. "add twelve boxes of gloves"</span>
+    </div>
+  </section>
+
+  <!-- SUMMARY STRIP -->
+  <section class="summary-strip">
+    <div class="summary-cell">
+      <div class="summary-num" id="statTotal">0</div>
+      <div class="summary-label">ITEMS</div>
+    </div>
+    <div class="summary-cell warn">
+      <div class="summary-num" id="statLow">0</div>
+      <div class="summary-label">LOW STOCK</div>
+    </div>
+    <div class="summary-cell">
+      <div class="summary-num" id="statValue">$0</div>
+      <div class="summary-label">TOTAL VALUE</div>
+    </div>
+  </section>
+
+  <!-- CONTROLS -->
+  <section class="controls">
+    <input id="searchBox" type="text" placeholder="Search supplies…" autocomplete="off">
+    <select id="categoryFilter">
+      <option value="">All categories</option>
+    </select>
+    <button id="addItemBtn" class="btn-primary">+ Add item</button>
+  </section>
+
+  <!-- LEDGER (item list) -->
+  <section class="ledger-wrap">
+    <div class="ledger-head">
+      <span>ITEM</span>
+      <span>CATEGORY</span>
+      <span>PRICE</span>
+      <span>QTY</span>
+      <span></span>
+    </div>
+    <div id="ledger" class="ledger"></div>
+    <div id="emptyState" class="empty-state" hidden>
+      <div class="empty-title">No supplies yet</div>
+      <div class="empty-sub">Tap the mic and say "add" followed by an item, or use + Add item.</div>
+    </div>
+  </section>
+
+</div>
+
+<!-- Item editor modal -->
+<div id="itemModal" class="modal-backdrop" hidden>
+  <div class="modal">
+    <div class="modal-head">
+      <span id="modalTitle">Add item</span>
+      <button class="icon-btn" id="closeModalBtn" aria-label="Close">✕</button>
+    </div>
+    <form id="itemForm">
+      <input type="hidden" id="itemId">
+      <label>Item name<input id="fName" type="text" required></label>
+      <label>Category<input id="fCategory" type="text" list="catList" placeholder="e.g. Cleaning, PPE, Office"></label>
+      <datalist id="catList"></datalist>
+      <div class="field-row">
+        <label>Quantity<input id="fQty" type="number" min="0" step="1" required></label>
+        <label>Price ($)<input id="fPrice" type="number" min="0" step="0.01" required></label>
+      </div>
+      <label>Low-stock alert below<input id="fReorder" type="number" min="0" step="1" placeholder="e.g. 5"></label>
+      <div class="modal-actions">
+        <button type="button" id="deleteItemBtn" class="btn-danger" hidden>Delete</button>
+        <button type="submit" class="btn-primary">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Settings / account modal -->
+<div id="settingsModal" class="modal-backdrop" hidden>
+  <div class="modal">
+    <div class="modal-head">
+      <span>Account</span>
+      <button class="icon-btn" id="closeSettingsBtn" aria-label="Close">✕</button>
+    </div>
+    <p class="modal-hint">Signed in as <strong id="settingsEmail"></strong>.</p>
+    <div class="modal-actions">
+      <button type="button" id="disconnectBtn" class="btn-danger">Disconnect this device</button>
+      <button type="button" id="signOutBtn" class="btn-primary">Sign out</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
